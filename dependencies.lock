@@ -20,10 +20,28 @@ dependencies:
         /Users/alexk/esp/v5.5/esp-idf/examples/bluetooth/esp_ble_mesh/common_components/example_nvs
       type: local
     version: '*'
+  http_utils:
+    dependencies: []
+    source:
+      path: 
+        /Volumes/src/OriginAcoustics/esp-idf-uart2bt/onoff_client/components/http_utils
+      type: local
+    version: '*'
   idf:
     source:
       type: idf
     version: 5.5.1
+  joltwallet/littlefs:
+    component_hash: 
+      150ca47225f7c9917f7f610a5f85e5e93fe3c15402234c23496ff045ad558b0b
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.20.2
   mesh_utils:
     dependencies:
     - name: idf
@@ -50,9 +68,11 @@ direct_dependencies:
 - button
 - example_init
 - example_nvs
+- http_utils
 - idf
+- joltwallet/littlefs
 - mesh_utils
 - sha3
-manifest_hash: aabbfe4f70ed8734ceb35ea2e9304dbce2e96ba9fe29adc27732102ea6ec3385
+manifest_hash: ec7732b81fffff7732baaf7f6886f831f035aac4e0752325dc6754080706f0bb
 target: esp32s3
 version: 2.0.0

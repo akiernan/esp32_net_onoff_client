@@ -7,5 +7,8 @@ dependencies:
   example_nvs:
     path: 
       ${IDF_PATH}/examples/bluetooth/esp_ble_mesh/common_components/example_nvs
+  http_utils:
+    path: ../components/http_utils
   mesh_utils:
     path: ../components/mesh_utils
+  joltwallet/littlefs: ^1.20.2

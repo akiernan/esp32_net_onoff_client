@@ -20,11 +20,20 @@
 #include "esp_ble_mesh_config_model_api.h"
 #include "esp_ble_mesh_generic_model_api.h"
 
+#include "esp_http_server.h"
+
+#include "cJSON.h"
+
 #include "board.h"
 #include "ble_mesh_example_init.h"
 #include "ble_mesh_example_nvs.h"
+#include "littlefs.h"
+#include "wifi.h"
+#include "http_file.h"
 
-#define TAG "EXAMPLE"
+#include "mesh_utils.h"
+
+static const char *TAG = "onoff_client";
 
 #define CID_ESP 0x02E5
 
@@ -295,6 +304,68 @@ static esp_err_t ble_mesh_init(void)
 	return err;
 }
 
+/* --- Mesh CTL Client JSON Endpoint --- */
+
+static esp_err_t ctl_post_handler(httpd_req_t *req)
+{
+	char buf[512];
+	int ret = httpd_req_recv(req, buf, sizeof(buf) - 1);
+	if (ret <= 0) {
+		httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No data");
+		return ESP_FAIL;
+	}
+	buf[ret] = '\0';
+
+	ESP_LOGI(TAG, "Received JSON: %s", buf);
+
+	cJSON *root = cJSON_Parse(buf);
+	if (!root) {
+		httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
+		return ESP_FAIL;
+	}
+
+	uint16_t dst = (uint16_t)cJSON_GetObjectItem(root, "dst")->valuedouble;
+	uint32_t lightness = (uint32_t)cJSON_GetObjectItem(root, "lightness")->valuedouble;
+	uint32_t temperature = (uint32_t)cJSON_GetObjectItem(root, "temperature")->valuedouble;
+	int32_t delta_uv = (int32_t)cJSON_GetObjectItem(root, "delta_uv")->valuedouble;
+	uint32_t transition_ms = (uint32_t)cJSON_GetObjectItem(root, "transition_ms")->valuedouble;
+
+	cJSON_Delete(root);
+
+	example_ble_mesh_send_gen_onoff_set();
+	//mesh_ctl_client_send(dst, lightness, temperature, delta_uv, transition_ms);
+
+	httpd_resp_set_type(req, "application/json");
+	httpd_resp_sendstr(req, "{\"status\":\"ok\"}");
+
+	return ESP_OK;
+}
+
+static httpd_handle_t start_webserver(void)
+{
+	httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+	config.uri_match_fn = httpd_uri_match_wildcard;
+	httpd_handle_t server = NULL;
+
+	if (httpd_start(&server, &config) == ESP_OK) {
+		// Register specific endpoints first (higher priority)
+		httpd_register_uri_handler(server, &(httpd_uri_t){ .uri = "/ctl",
+								   .method = HTTP_POST,
+								   .handler = ctl_post_handler,
+								   .user_ctx = NULL });
+
+		// Register catch-all file serving handler last
+		httpd_register_uri_handler(server, &(httpd_uri_t){ .uri = "/*",
+								   .method = HTTP_GET,
+								   .handler = http_file_get_handler,
+								   .user_ctx = "/www" });
+		ESP_LOGI(TAG, "HTTP server started on port %d", config.server_port);
+	} else {
+		ESP_LOGE(TAG, "Failed to start HTTP server");
+	}
+	return server;
+}
+
 void app_main(void)
 {
 	esp_err_t err;
@@ -310,6 +381,9 @@ void app_main(void)
 	}
 	ESP_ERROR_CHECK(err);
 
+	wifi_init();
+	littlefs_init();
+
 	err = bluetooth_init();
 	if (err) {
 		ESP_LOGE(TAG, "esp32_bluetooth_init failed (err %d)", err);
@@ -322,11 +396,13 @@ void app_main(void)
 		return;
 	}
 
-	ble_mesh_get_dev_uuid(dev_uuid);
+	ESP_ERROR_CHECK(mesh_utils_dev_uuid_init(dev_uuid));
 
 	/* Initialize the Bluetooth Mesh Subsystem */
 	err = ble_mesh_init();
 	if (err) {
 		ESP_LOGE(TAG, "Bluetooth mesh init failed (err %d)", err);
 	}
+
+	start_webserver();
 }
