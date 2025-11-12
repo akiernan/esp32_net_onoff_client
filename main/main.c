@@ -366,13 +366,9 @@ static httpd_handle_t start_webserver(void)
 	return server;
 }
 
-void app_main(void)
+void nvs_init(void)
 {
 	esp_err_t err;
-
-	ESP_LOGI(TAG, "Initializing...");
-
-	board_init();
 
 	err = nvs_flash_init();
 	if (err == ESP_ERR_NVS_NO_FREE_PAGES) {
@@ -380,29 +376,26 @@ void app_main(void)
 		err = nvs_flash_init();
 	}
 	ESP_ERROR_CHECK(err);
+}
 
+void app_main(void)
+{
+	ESP_LOGI(TAG, "Initializing...");
+
+	board_init();
+	nvs_init();
 	wifi_init();
 	littlefs_init();
 
-	err = bluetooth_init();
-	if (err) {
-		ESP_LOGE(TAG, "esp32_bluetooth_init failed (err %d)", err);
-		return;
-	}
+	ESP_ERROR_CHECK(bluetooth_init());
 
 	/* Open nvs namespace for storing/restoring mesh example info */
-	err = ble_mesh_nvs_open(&NVS_HANDLE);
-	if (err) {
-		return;
-	}
+	ESP_ERROR_CHECK(ble_mesh_nvs_open(&NVS_HANDLE));
 
 	ESP_ERROR_CHECK(mesh_utils_dev_uuid_init(dev_uuid));
 
 	/* Initialize the Bluetooth Mesh Subsystem */
-	err = ble_mesh_init();
-	if (err) {
-		ESP_LOGE(TAG, "Bluetooth mesh init failed (err %d)", err);
-	}
+	ESP_ERROR_CHECK(ble_mesh_init());
 
 	start_webserver();
 }
