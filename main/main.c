@@ -12,6 +12,11 @@
 #include <inttypes.h>
 
 #include "esp_log.h"
+#include "esp_console.h"
+#include "linenoise/linenoise.h"
+#include "argtable3/argtable3.h"
+
+#include "nvs.h"
 #include "nvs_flash.h"
 
 #include "esp_ble_mesh_common_api.h"
@@ -24,14 +29,29 @@
 
 #include "cJSON.h"
 
-#include "board.h"
 #include "ble_mesh_example_init.h"
 #include "ble_mesh_example_nvs.h"
+
+#include "http_file.h"
+#include "mesh_utils.h"
+
+#include "cmd_system.h"
+#include "cmd_wifi.h"
+#include "cmd_nvs.h"
+
+#include "board.h"
+#include "console_settings.h"
 #include "littlefs.h"
 #include "wifi.h"
-#include "http_file.h"
 
-#include "mesh_utils.h"
+#define PROMPT_STR CONFIG_IDF_TARGET
+
+/* Console command history can be stored to and loaded from a file.
+ * The easiest way to do this is to use FATFS filesystem on top of
+ * wear_levelling library.
+ */
+#define MOUNT_PATH "/data"
+#define HISTORY_PATH MOUNT_PATH "/history.txt"
 
 static const char *TAG = "onoff_client";
 
@@ -344,6 +364,7 @@ static esp_err_t ctl_post_handler(httpd_req_t *req)
 static httpd_handle_t start_webserver(void)
 {
 	httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+	config.stack_size = 5120;
 	config.uri_match_fn = httpd_uri_match_wildcard;
 	httpd_handle_t server = NULL;
 
@@ -366,12 +387,12 @@ static httpd_handle_t start_webserver(void)
 	return server;
 }
 
-void nvs_init(void)
+static void nvs_init(void)
 {
 	esp_err_t err;
 
 	err = nvs_flash_init();
-	if (err == ESP_ERR_NVS_NO_FREE_PAGES) {
+	if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
 		ESP_ERROR_CHECK(nvs_flash_erase());
 		err = nvs_flash_init();
 	}
@@ -398,4 +419,81 @@ void app_main(void)
 	ESP_ERROR_CHECK(ble_mesh_init());
 
 	start_webserver();
+
+	/* Initialize console output periheral (UART, USB_OTG, USB_JTAG) */
+	initialize_console_peripheral();
+
+	/* Initialize linenoise library and esp_console*/
+	initialize_console_library(HISTORY_PATH);
+
+	/* Prompt to be printed before each line.
+	 * This can be customized, made dynamic, etc.
+	 */
+	const char *prompt = setup_prompt(PROMPT_STR ">");
+
+	/* Register commands */
+	esp_console_register_help_command();
+	register_system_common();
+#if SOC_LIGHT_SLEEP_SUPPORTED
+	register_system_light_sleep();
+#endif
+#if SOC_DEEP_SLEEP_SUPPORTED
+	register_system_deep_sleep();
+#endif
+#if (CONFIG_ESP_WIFI_ENABLED || CONFIG_ESP_HOST_WIFI_ENABLED)
+	register_wifi();
+#endif
+	register_nvs();
+
+	printf("\n"
+	       "This is an example of ESP-IDF console component.\n"
+	       "Type 'help' to get the list of commands.\n"
+	       "Use UP/DOWN arrows to navigate through command history.\n"
+	       "Press TAB when typing command name to auto-complete.\n"
+	       "Ctrl+C will terminate the console environment.\n");
+
+	if (linenoiseIsDumbMode()) {
+		printf("\n"
+		       "Your terminal application does not support escape sequences.\n"
+		       "Line editing and history features are disabled.\n"
+		       "On Windows, try using Windows Terminal or Putty instead.\n");
+	}
+
+	/* Main loop */
+	while (true) {
+		/* Get a line using linenoise.
+		 * The line is returned when ENTER is pressed.
+		 */
+		char *line = linenoise(prompt);
+
+		if (line == NULL) { /* Ignore empty lines */
+			continue;
+			;
+		}
+
+		/* Add the command to the history if not empty*/
+		if (strlen(line) > 0) {
+			linenoiseHistoryAdd(line);
+			/* Save command history to filesystem */
+			linenoiseHistorySave(HISTORY_PATH);
+		}
+
+		/* Try to run the command */
+		int ret;
+		esp_err_t err = esp_console_run(line, &ret);
+		if (err == ESP_ERR_NOT_FOUND) {
+			printf("Unrecognized command\n");
+		} else if (err == ESP_ERR_INVALID_ARG) {
+			// command was empty
+		} else if (err == ESP_OK && ret != ESP_OK) {
+			printf("Command returned non-zero error code: 0x%x (%s)\n", ret, esp_err_to_name(ret));
+		} else if (err != ESP_OK) {
+			printf("Internal error: %s\n", esp_err_to_name(err));
+		}
+		/* linenoise allocates line buffer on the heap, so need to free it */
+		linenoiseFree(line);
+	}
+
+	ESP_LOGE(TAG, "Error or end-of-input, terminating console");
+	esp_console_deinit();
 }

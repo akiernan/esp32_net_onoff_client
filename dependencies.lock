@@ -6,6 +6,27 @@ dependencies:
         /Users/alexk/esp/v5.5/esp-idf/examples/bluetooth/esp_ble_mesh/common_components/button
       type: local
     version: '*'
+  cmd_nvs:
+    dependencies: []
+    source:
+      path: 
+        /Users/alexk/esp/v5.5/esp-idf/examples/system/console/advanced/components/cmd_nvs
+      type: local
+    version: '*'
+  cmd_system:
+    dependencies: []
+    source:
+      path: 
+        /Users/alexk/esp/v5.5/esp-idf/examples/system/console/advanced/components/cmd_system
+      type: local
+    version: '*'
+  cmd_wifi:
+    dependencies: []
+    source:
+      path: 
+        /Users/alexk/esp/v5.5/esp-idf/examples/system/console/advanced/components/cmd_wifi
+      type: local
+    version: '*'
   example_init:
     dependencies: []
     source:
@@ -66,6 +87,9 @@ dependencies:
     version: 4e2f52d16d0fcb87c21c2404c6df7dfae22ea0f4
 direct_dependencies:
 - button
+- cmd_nvs
+- cmd_system
+- cmd_wifi
 - example_init
 - example_nvs
 - http_utils
@@ -73,6 +97,6 @@ direct_dependencies:
 - joltwallet/littlefs
 - mesh_utils
 - sha3
-manifest_hash: ec7732b81fffff7732baaf7f6886f831f035aac4e0752325dc6754080706f0bb
+manifest_hash: 36a1bb5c977f34611ebe5706eba495254fd4389f540d76d25edbf212bd2cc575
 target: esp32s3
 version: 2.0.0
